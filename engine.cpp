@@ -9,7 +9,7 @@
 // coefficients are Q31. No floating point, no 64-bit arithmetic, and at most
 // a handful of divisions per block and none per sample.
 #include "core.h"
-#include <opxy/q31.hpp>
+#include <opxy/math/Q31.hpp>
 
 namespace daath {
 namespace {

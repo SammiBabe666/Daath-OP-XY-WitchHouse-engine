@@ -43,7 +43,7 @@ int main() {
 
     // First frame after reset: valid, no pulse even with a nonzero serial.
     display_reset(state);
-    display(state, input, frame);
+    display(state, opxy::SynthScreenInput{input, false, {}, {}, {}}, frame);
     require(opxy::draw::valid(frame), "invalid first frame");
     require(state.pulse_age >= 4096, "reset fabricated a note");
     check_outlines(frame);
@@ -51,14 +51,14 @@ int main() {
     // Idle: nothing held, nothing turned, the frame does not change.
     for (unsigned step = 0; step < 50; ++step) {
         previous = frame;
-        display(state, input, frame);
+        display(state, opxy::SynthScreenInput{input, false, {}, {}, {}}, frame);
         require(std::memcmp(&previous, &frame, sizeof(frame)) == 0, "idle screen moves");
     }
 
     // A track change is a baseline, never a note.
     ++input.track;
     ++input.note_serial;
-    display(state, input, frame);
+    display(state, opxy::SynthScreenInput{input, false, {}, {}, {}}, frame);
     require(state.pulse_age >= 4096, "track change fabricated a note");
 
     // Random play: controls, notes, holds, late and negative frame times.
@@ -76,7 +76,7 @@ int main() {
         if (step % 2111 == 0) ++input.track;
         input.reduced_motion = step % 500 < 20;
         const Frame before = frame;
-        display(state, input, frame);
+        display(state, opxy::SynthScreenInput{input, false, {}, {}, {}}, frame);
         require(opxy::draw::valid(frame), "invalid animated frame");
         check_outlines(frame);
         for (unsigned p = 0; p < Frame::path_count; ++p)
@@ -92,7 +92,7 @@ int main() {
     input.elapsed = 102;
     for (unsigned i = 0; i < 8; ++i) input.slots[i] = 0x7fffffff;
     for (unsigned step = 0; step < 12000; ++step) {
-        display(state, input, frame);
+        display(state, opxy::SynthScreenInput{input, false, {}, {}, {}}, frame);
         require(opxy::draw::valid(frame), "invalid frame during a long hold");
     }
     check_outlines(frame);
@@ -100,11 +100,11 @@ int main() {
     // Reduced motion: a held note and a new note leave the frame unchanged.
     input.reduced_motion = 1;
     input.held_notes = 1;
-    display(state, input, frame);
+    display(state, opxy::SynthScreenInput{input, false, {}, {}, {}}, frame);
     for (unsigned step = 0; step < 20; ++step) {
         previous = frame;
         ++input.note_serial;
-        display(state, input, frame);
+        display(state, opxy::SynthScreenInput{input, false, {}, {}, {}}, frame);
         require(std::memcmp(&previous, &frame, sizeof(frame)) == 0, "reduced motion animates");
     }
     return 0;
