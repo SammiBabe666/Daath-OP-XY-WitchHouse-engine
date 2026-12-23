@@ -11,7 +11,7 @@
 // Notes answer on screen: each note flashes the sigil and throws a halo; holding
 // a note turns the sigil slowly. An idle screen stays still.
 #include "display.h"
-#include <opxy/q31.hpp>
+#include <opxy/math/Q31.hpp>
 
 namespace daath {
 namespace {
@@ -160,41 +160,41 @@ inline void display_reset(DisplayState& state) {
 }
 
 // Only screen work: no audio reads, device calls, allocation or wall-clock API.
-inline void display(DisplayState& state, const opxy::draw::Input& input, Frame& frame) {
+inline void display(DisplayState& state, const opxy::SynthScreenInput& input, Frame& frame) {
     // Header: two fixed rows; Hex and Murk are shared by both pages.
     const char* const titles[8] = {"Swarm", "Grave", "Hex", "Murk", "Rot", "Wow", "Speed", "Amount"};
     char values[8][header_capacity] = {};
-    swarm_caption(values[0], header_capacity, input.slots[0]);
-    for (u32 i = 1; i < 5; ++i) header_amount(values[i], header_capacity, input.slots[i]);
-    cents(values[5], header_capacity, input.slots[5], 45);
-    hertz(values[6], header_capacity, speed_tenths(input.slots[6]));
-    header_amount(values[7], header_capacity, input.slots[7]);
+    swarm_caption(values[0], header_capacity, input.slots()[0]);
+    for (u32 i = 1; i < 5; ++i) header_amount(values[i], header_capacity, input.slots()[i]);
+    cents(values[5], header_capacity, input.slots()[5], 45);
+    hertz(values[6], header_capacity, speed_tenths(input.slots()[6]));
+    header_amount(values[7], header_capacity, input.slots()[7]);
     const opxy::u8 pages[2][4] = {{0, 1, 2, 3}, {4, 5, 6, 7}};
     page_header(state.header, input, frame, titles, values, bar_node, pages);
 
-    const i32 swarm = fraction(input.slots[0]), grave = fraction(input.slots[1]);
-    const i32 hex = fraction(input.slots[2]), murk = fraction(input.slots[3]);
-    const i32 rot = fraction(input.slots[4]), wow = fraction(input.slots[5]);
-    const i32 amount = fraction(input.slots[7]);
-    const bool still = input.reduced_motion != 0;
-    const i32 elapsed = clamp(input.elapsed, 0, 102);   // late frames advance at most 0.1 s
+    const i32 swarm = fraction(input.slots()[0]), grave = fraction(input.slots()[1]);
+    const i32 hex = fraction(input.slots()[2]), murk = fraction(input.slots()[3]);
+    const i32 rot = fraction(input.slots()[4]), wow = fraction(input.slots()[5]);
+    const i32 amount = fraction(input.slots()[7]);
+    const bool still = input.reducedMotion() != 0;
+    const i32 elapsed = clamp(input.elapsed(), 0, 102);   // late frames advance at most 0.1 s
 
     // Note activity. A reset or track change is a baseline, never a note.
-    const bool snapshot = !state.initialized || state.track != input.track;
+    const bool snapshot = !state.initialized || state.track != input.track().firmwareIndex();
     if (snapshot || still) {
         state.pulse_age = expired;
     } else {
         state.pulse_age = clamp(state.pulse_age + elapsed, 0, expired);
-        if (input.note_serial != state.previous_serial) state.pulse_age = 0;
+        if (input.noteSerial() != state.previous_serial) state.pulse_age = 0;
     }
-    state.previous_serial = input.note_serial;
-    state.track = input.track;
+    state.previous_serial = input.noteSerial();
+    state.track = input.track().firmwareIndex();
     state.initialized = 1;
-    const bool held = input.held_notes != 0 && input.held_notes <= 128;
+    const bool held = input.heldNotes().valueOr(opxy::draw::notes_unavailable) != 0 && input.heldNotes().valueOr(opxy::draw::notes_unavailable) <= 128;
     if (held && !still) {
         state.held_time = (state.held_time + elapsed) & 0xfffff;
         state.angle = (state.angle + (elapsed * 60 >> 10)) % 3600;  // 6 degrees a second
-        state.lfo = (state.lfo + (elapsed * static_cast<i32>(speed_tenths(input.slots[6])) * 360 >> 10)) % 3600;  // 0.1 Hz = 360 tenths a second
+        state.lfo = (state.lfo + (elapsed * static_cast<i32>(speed_tenths(input.slots()[6])) * 360 >> 10)) % 3600;  // 0.1 Hz = 360 tenths a second
     }
     const i32 pulse = clamp(1024 - state.pulse_age * 5 / 2, 0, 1024);  // fades in 0.4 s
     const i32 time = still ? 0 : state.held_time;
@@ -206,13 +206,13 @@ inline void display(DisplayState& state, const opxy::draw::Input& input, Frame& 
 
     // Murk: the parchment sinks from shade 6 to the darkest page.
     const u32 page_shade = static_cast<u32>(clamp(6 - (murk * 6 >> 10), page_darkest, parchment));
-    place(frame, page_left, 0, 0, unit, page_shade, fill_and_stroke);
-    place(frame, page_right, 0, 0, unit, page_shade, fill_and_stroke);
+    place(frame, page_left, 0, 0, unit, page_shade, opxy::draw::Paint::fill_and_stroke);
+    place(frame, page_right, 0, 0, unit, page_shade, opxy::draw::Paint::fill_and_stroke);
     const u32 rune_shade = page_shade >= 4 ? ink : bright;
 
     // Rot: tears open along the page edges, one per fifth of the turn.
     for (u32 t = 0; t < tear_count; ++t) {
-        if (rot > 160 + static_cast<i32>(t) * 200) place(frame, tear_first + t, 0, 0, unit, ink_black, fill_and_stroke);
+        if (rot > 160 + static_cast<i32>(t) * 200) place(frame, tear_first + t, 0, 0, unit, ink_black, opxy::draw::Paint::fill_and_stroke);
         else hide(frame, tear_first + t);
     }
 
@@ -230,30 +230,30 @@ inline void display(DisplayState& state, const opxy::draw::Input& input, Frame& 
             const i32 waver = still ? 0 : (wow * 3 * sine(sway_phase * 3 + static_cast<i32>(c) * 450)) >> 10;
             const i32 x = (72 + 19 * static_cast<i32>(c)) * unit + jitter_x * unit / 4;
             const i32 y = (122 + 14 * static_cast<i32>(r)) * unit + jitter_y * unit / 4 + waver;
-            place(frame, node, x, y, unit, rune_shade, stroke);
+            place(frame, node, x, y, unit, rune_shade, opxy::draw::Paint::stroke);
         }
     }
 
     // Grave: the moon waxes, turns to a black sun past three quarters and sinks.
     // On pages too dark to show a black sun it stays pale.
     draw_moon(frame.paths[moon_node], grave);
-    place(frame, moon_node, moon_x, moon_y + grave * 8, unit, grave > 768 && page_shade >= 4 ? ink : bone, stroke);
+    place(frame, moon_node, moon_x, moon_y + grave * 8, unit, grave > 768 && page_shade >= 4 ? ink : bone, opxy::draw::Paint::stroke);
 
     // The sigil: halo on each note, the ring and pentagram turn while held.
     const i32 turn_tenths = (still ? 0 : state.angle) + sway;
     if (pulse > 0) {
-        place(frame, halo, sigil_x, sigil_y, 700 + ((1024 - pulse) * 560 >> 10), shadow, fill_and_stroke);
+        place(frame, halo, sigil_x, sigil_y, 700 + ((1024 - pulse) * 560 >> 10), shadow, opxy::draw::Paint::fill_and_stroke);
     } else {
         hide(frame, halo);
     }
     draw_ring(frame.paths[ring_node], hex, pulse);
-    place(frame, ring_node, sigil_x, sigil_y, unit, pulse > 512 ? glow : hex > 512 || page_shade < 4 ? bright : sigil, stroke);
+    place(frame, ring_node, sigil_x, sigil_y, unit, pulse > 512 ? glow : hex > 512 || page_shade < 4 ? bright : sigil, opxy::draw::Paint::stroke);
     turn(frame, ring_node, rotation(-turn_tenths / 2));
     // Speed and Amount: the inner circle breathes with the Murk LFO, up to 15%.
     const i32 breath = still || !held ? 0 : (amount * 150 >> 10) * sine(state.lfo) >> 10;
-    place(frame, inner_circle, sigil_x, sigil_y, unit + (pulse >> 4) + breath, pulse > 256 || page_shade < 4 ? bright : sigil, stroke);
+    place(frame, inner_circle, sigil_x, sigil_y, unit + (pulse >> 4) + breath, pulse > 256 || page_shade < 4 ? bright : sigil, opxy::draw::Paint::stroke);
     place(frame, star_centre, sigil_x, sigil_y, unit,
-          pulse > 512 ? glow : pulse > 128 || page_shade < 4 ? bright : sigil, stroke);
+          pulse > 512 ? glow : pulse > 128 || page_shade < 4 ? bright : sigil, opxy::draw::Paint::stroke);
     turn(frame, star_centre, rotation(turn_tenths));
 
     // Swarm: two ghost pentagrams part from the sigil by up to 24 degrees.
@@ -264,9 +264,9 @@ inline void display(DisplayState& state, const opxy::draw::Input& input, Frame& 
         const i32 apart = swarm * 240 >> 10;
         const i32 grow = unit + (swarm * 90 >> 10);
         const u32 shade = page_shade < 4 ? faded_ink : swarm > 512 ? sigil : shadow;
-        place(frame, ghost_a, sigil_x, sigil_y, grow, shade, stroke);
+        place(frame, ghost_a, sigil_x, sigil_y, grow, shade, opxy::draw::Paint::stroke);
         turn(frame, ghost_a, rotation(turn_tenths + apart));
-        place(frame, ghost_b, sigil_x, sigil_y, grow, shade, stroke);
+        place(frame, ghost_b, sigil_x, sigil_y, grow, shade, opxy::draw::Paint::stroke);
         turn(frame, ghost_b, rotation(turn_tenths - apart));
     }
 
@@ -282,7 +282,7 @@ inline void display(DisplayState& state, const opxy::draw::Input& input, Frame& 
         const i32 width = 5 * unit + (hex * 2);
         const u32 node = side ? flame_right : flame_left;
         draw_flame(frame.paths[node], height, lean, width);
-        place(frame, node, candle_x[side], candle_top, unit, pulse > 300 || hex > 700 ? flame_core : flame, stroke);
+        place(frame, node, candle_x[side], candle_top, unit, pulse > 300 || hex > 700 ? flame_core : flame, opxy::draw::Paint::stroke);
     }
 }
 } // namespace daath

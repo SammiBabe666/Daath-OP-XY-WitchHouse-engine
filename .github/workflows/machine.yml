@@ -7,7 +7,7 @@ permissions:
   contents: read
 env:
   # The SDK commit Daath is validated against: staging at release 0.0.3 (OS 1.2.1, SDK 1.5).
-  SDK_REF: 4a8abf4ead97e870c79bc193dd4fd41265732ee7
+  SDK_REF: e7097bbcaa525cb4422cd9380c1b9857d55a7843
 jobs:
   preview-and-tests:
     runs-on: ubuntu-latest
